@@ -1281,10 +1281,7 @@ def test_default_mode_unchanged_without_vscode_port(monkeypatch, tmp_path):
     args = build_rgi_fzf_command("TODO", ["."], "", "")
 
     assert "--preview" in args
-    assert any(
-        arg.startswith("enter:execute:") and "open-in-editor {1} {2}" in arg
-        for arg in args
-    )
+    assert any(arg.startswith("enter:execute:") and "open-in-editor {1} {2}" in arg for arg in args)
     assert not any("rgi-vscode-open" in arg for arg in args)
 
 

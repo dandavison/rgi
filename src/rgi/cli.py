@@ -87,29 +87,63 @@ def parse_arguments(argv: list[str]) -> tuple[str, list[str], str]:
     return pattern, paths, rg_opts.strip()
 
 
-def parse_ripgrep_config(config_path: str) -> str:
-    """Parse ripgrep config file into argument string.
+def parse_ripgrep_config(config_path: str) -> tuple[str, str]:
+    """Parse ripgrep config file into type definitions and filters.
+
+    Type definitions are vocabulary rather than filters: they are always in
+    effect, and there is nothing to gain from showing them in the footer or
+    letting the user toggle them inline.
 
     Args:
         config_path: Path to the ripgrep config file
 
     Returns:
-        Space-separated string of config arguments
+        Tuple of (type_args, filter_args), each a space-separated string
     """
     if not config_path or not os.path.isfile(config_path):
-        return ""
+        return "", ""
 
-    config_args = ""
+    type_args: list[str] = []
+    filter_args: list[str] = []
+    expecting_type_value = False
+
     with open(config_path, "r") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            if not line.startswith("-"):
-                line = f"'{line}'"
-            config_args += f" {line}"
+            arg = line if line.startswith("-") else f"'{line}'"
+            if expecting_type_value:
+                type_args.append(arg)
+                expecting_type_value = False
+            elif line == "--type-add":
+                type_args.append(arg)
+                expecting_type_value = True
+            elif line.startswith("--type-add="):
+                type_args.append(arg)
+            else:
+                filter_args.append(arg)
 
-    return config_args.strip()
+    return " ".join(type_args), " ".join(filter_args)
+
+
+def find_rgi_config() -> str:
+    """Return default pinned options from the nearest .rgi file at or above cwd.
+
+    Unlike RIPGREP_CONFIG_PATH, which ripgrep only reads from a single global
+    location, this gives a repository its own default filters.
+
+    Returns:
+        Space-separated string of options, empty if no .rgi file is found
+    """
+    for directory in [Path.cwd(), *Path.cwd().parents]:
+        rgi_config = directory / ".rgi"
+        if rgi_config.is_file():
+            lines = rgi_config.read_text().splitlines()
+            return " ".join(
+                line.strip() for line in lines if line.strip() and not line.strip().startswith("#")
+            )
+    return ""
 
 
 # =============================================================================
@@ -167,6 +201,7 @@ def build_rgi_fzf_command(
     paths: list[str],
     rg_opts: str,
     config_args: str,
+    type_args: str = "",
 ) -> list[str]:
     """Build the complete fzf command for rgi.
 
@@ -176,7 +211,8 @@ def build_rgi_fzf_command(
         pattern: Search pattern
         paths: List of paths to search
         rg_opts: Ripgrep options string
-        config_args: Config arguments from RIPGREP_CONFIG_PATH
+        config_args: Pinned options, shown in the footer and toggleable
+        type_args: Type definitions, always applied and never displayed
 
     Returns:
         List of fzf command arguments
@@ -185,12 +221,12 @@ def build_rgi_fzf_command(
     initial_footer = config_args if config_args else ""
 
     # Build shell scripts
-    reload_transform = build_reload_transform(IMPLICIT_OPTS, DELTA_CMD)
+    reload_transform = build_reload_transform(type_args, IMPLICIT_OPTS, DELTA_CMD)
 
     if config_args:
-        start_reload = build_start_reload_pinned(config_args, IMPLICIT_OPTS, DELTA_CMD)
+        start_reload = build_start_reload_pinned(config_args, type_args, IMPLICIT_OPTS, DELTA_CMD)
     else:
-        start_reload = build_start_reload_inline(IMPLICIT_OPTS, DELTA_CMD)
+        start_reload = build_start_reload_inline(type_args, IMPLICIT_OPTS, DELTA_CMD)
 
     tab_complete = build_tab_complete()
 
@@ -269,16 +305,17 @@ def main() -> None:
     # Parse arguments
     pattern, paths, rg_opts = parse_arguments(sys.argv[1:])
 
-    # Parse ripgrep config
+    # Parse ripgrep config, then layer this directory's .rgi defaults on top
     ripgrep_config_path = os.environ.get("RIPGREP_CONFIG_PATH", "")
-    config_args = parse_ripgrep_config(ripgrep_config_path)
+    type_args, config_args = parse_ripgrep_config(ripgrep_config_path)
+    config_args = " ".join(filter(None, [config_args, find_rgi_config()]))
 
     # Create state file for toggle feature
     initial_mode = "pinned" if config_args else "inline"
     create_state_file(initial_mode, config_args)
 
     # Build and run fzf command
-    fzf_args = build_rgi_fzf_command(pattern, paths, rg_opts, config_args)
+    fzf_args = build_rgi_fzf_command(pattern, paths, rg_opts, config_args, type_args)
     fzf_cmd_str = " ".join(shlex.quote(arg) for arg in fzf_args)
 
     # Run fzf with empty input (command mode doesn't use item list)

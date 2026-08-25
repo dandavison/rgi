@@ -24,7 +24,19 @@ Enter `rgi`, then use [ripgrep](https://manpages.ubuntu.com/manpages/jammy/man1/
 
 Consider using:
 - `-g` for on-the-fly file path filtering
-- [config file](https://manpages.ubuntu.com/manpages/jammy/man1/rg.1.html#configuration%20files) for project-specific file path inclusions/exclusions
+- [config file](https://manpages.ubuntu.com/manpages/jammy/man1/rg.1.html#configuration%20files) for file path inclusions/exclusions. `--type-add` definitions in it are treated as vocabulary: always applied, but kept out of the footer, since they name file sets rather than filter by them. Defining `--type-add=T:*_test.go` and friends turns "exclude tests" into `-TT` and "only tests" into `-tT`.
+- a `.ignore` file for things a repository should never show. ripgrep reads the nearest one at or above the search path, and `-g` or `-u` overrides it.
+
+<br>
+
+**Per-directory defaults**
+
+A `.rgi` file supplies default `rg` options for everything at or below its directory. rgi uses the nearest one at or above the current directory; the options appear in the footer, where **`Ctrl+\`** pulls them inline for editing. Blank lines and `#` comments are ignored.
+
+```
+# ~/src/temporalio/temporal/.rgi
+-TT -TD
+```
 
 See `rg --help` or an [rg manpage](https://manpages.ubuntu.com/manpages/jammy/man1/rg.1.html).
 

@@ -84,9 +84,9 @@ RELOAD_TRANSFORM = """
     if [[ "$cmd" =~ ^rg ]]; then
         cmd="${{cmd#rg}}";
         if [[ -n "$pinned_opts" ]]; then
-            cmd="rg $pinned_opts {implicit_opts}$cmd";
+            cmd="rg {type_args} $pinned_opts {implicit_opts}$cmd";
         else
-            cmd="rg {implicit_opts}$cmd";
+            cmd="rg {type_args} {implicit_opts}$cmd";
         fi;
     fi;
     printf 'reload:RIPGREP_CONFIG_PATH= eval %q 2>/dev/null | {delta} | rgi-abbrev-home' "$cmd"
@@ -99,7 +99,7 @@ START_RELOAD_PINNED = """
     {glob_expand}
     if [[ "$cmd" =~ ^rg ]]; then
         cmd="${{cmd#rg}}";
-        cmd="rg {config_args} {implicit_opts}$cmd";
+        cmd="rg {type_args} {config_args} {implicit_opts}$cmd";
     fi;
     RIPGREP_CONFIG_PATH= eval "$cmd" 2>/dev/null | {delta} | rgi-abbrev-home
 """
@@ -111,7 +111,7 @@ START_RELOAD_INLINE = """
     {glob_expand}
     if [[ "$cmd" =~ ^rg ]]; then
         cmd="${{cmd#rg}}";
-        cmd="rg {implicit_opts}$cmd";
+        cmd="rg {type_args} {implicit_opts}$cmd";
     fi;
     RIPGREP_CONFIG_PATH= eval "$cmd" 2>/dev/null | {delta} | rgi-abbrev-home
 """
@@ -150,12 +150,14 @@ CURSOR_POSITION = (
 
 
 def build_reload_transform(
+    type_args: str,
     implicit_opts: str,
     delta: str,
 ) -> str:
     """Build the reload transform script.
 
     Args:
+        type_args: Type definitions, always applied and never toggleable
         implicit_opts: Implicit rg options (e.g., "--json")
         delta: Delta command for output formatting
 
@@ -166,6 +168,7 @@ def build_reload_transform(
     return oneline(
         RELOAD_TRANSFORM.format(
             glob_expand=glob_expand,
+            type_args=type_args,
             implicit_opts=implicit_opts,
             delta=delta,
         )
@@ -174,13 +177,15 @@ def build_reload_transform(
 
 def build_start_reload_pinned(
     config_args: str,
+    type_args: str,
     implicit_opts: str,
     delta: str,
 ) -> str:
     """Build the start reload script for pinned mode.
 
     Args:
-        config_args: Config arguments from RIPGREP_CONFIG_PATH
+        config_args: Pinned options, shown in the footer and toggleable
+        type_args: Type definitions, always applied and never toggleable
         implicit_opts: Implicit rg options (e.g., "--json")
         delta: Delta command for output formatting
 
@@ -192,6 +197,7 @@ def build_start_reload_pinned(
         START_RELOAD_PINNED.format(
             glob_expand=glob_expand,
             config_args=config_args,
+            type_args=type_args,
             implicit_opts=implicit_opts,
             delta=delta,
         )
@@ -199,12 +205,14 @@ def build_start_reload_pinned(
 
 
 def build_start_reload_inline(
+    type_args: str,
     implicit_opts: str,
     delta: str,
 ) -> str:
     """Build the start reload script for inline mode.
 
     Args:
+        type_args: Type definitions, always applied and never toggleable
         implicit_opts: Implicit rg options (e.g., "--json")
         delta: Delta command for output formatting
 
@@ -215,6 +223,7 @@ def build_start_reload_inline(
     return oneline(
         START_RELOAD_INLINE.format(
             glob_expand=glob_expand,
+            type_args=type_args,
             implicit_opts=implicit_opts,
             delta=delta,
         )
