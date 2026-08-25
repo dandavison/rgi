@@ -1286,3 +1286,121 @@ def test_default_mode_unchanged_without_vscode_port(monkeypatch, tmp_path):
         for arg in args
     )
     assert not any("rgi-vscode-open" in arg for arg in args)
+
+
+# --- Tests for type-definition vocabulary and per-repo .rgi defaults ---
+
+
+def test_type_definitions_separated_from_filters(tmp_path):
+    """--type-add args are vocabulary, not filters, and are returned separately."""
+    from rgi.cli import parse_ripgrep_config
+
+    config = tmp_path / "ripgrep.conf"
+    config.write_text("# comment\n--type-add=T:*_test.go\n-g\n!*.pb.go\n--smart-case\n")
+
+    type_args, filter_args = parse_ripgrep_config(str(config))
+
+    assert type_args == "--type-add=T:*_test.go"
+    assert filter_args == "-g '!*.pb.go' --smart-case"
+
+
+def test_type_definitions_two_line_form(tmp_path):
+    """ripgrep also accepts --type-add and its value on separate lines."""
+    from rgi.cli import parse_ripgrep_config
+
+    config = tmp_path / "ripgrep.conf"
+    config.write_text("--type-add\nT:*_test.go\n--smart-case\n")
+
+    type_args, filter_args = parse_ripgrep_config(str(config))
+
+    assert type_args == "--type-add 'T:*_test.go'"
+    assert filter_args == "--smart-case"
+
+
+def test_no_ripgrep_config(tmp_path):
+    """A missing config yields no type args and no filter args."""
+    from rgi.cli import parse_ripgrep_config
+
+    assert parse_ripgrep_config(str(tmp_path / "nonexistent")) == ("", "")
+
+
+def test_rgi_config_provides_pinned_defaults(tmp_path, monkeypatch):
+    """A .rgi file in the current directory supplies default pinned options."""
+    from rgi.cli import find_rgi_config
+
+    (tmp_path / ".rgi").write_text("-TT -TD\n")
+    monkeypatch.chdir(tmp_path)
+
+    assert find_rgi_config() == "-TT -TD"
+
+
+def test_rgi_config_found_in_ancestor_directory(tmp_path, monkeypatch):
+    """A .rgi file applies to searches run from anywhere beneath it."""
+    from rgi.cli import find_rgi_config
+
+    (tmp_path / ".rgi").write_text("-TT\n")
+    nested = tmp_path / "service" / "history"
+    nested.mkdir(parents=True)
+    monkeypatch.chdir(nested)
+
+    assert find_rgi_config() == "-TT"
+
+
+def test_rgi_config_nearest_ancestor_wins(tmp_path, monkeypatch):
+    """The closest .rgi file wins; they do not accumulate."""
+    from rgi.cli import find_rgi_config
+
+    (tmp_path / ".rgi").write_text("-TT\n")
+    nested = tmp_path / "sub"
+    nested.mkdir()
+    (nested / ".rgi").write_text("-TD\n")
+    monkeypatch.chdir(nested)
+
+    assert find_rgi_config() == "-TD"
+
+
+def test_rgi_config_ignores_comments_and_blank_lines(tmp_path, monkeypatch):
+    """.rgi files use the same comment and blank-line rules as ripgrep configs."""
+    from rgi.cli import find_rgi_config
+
+    (tmp_path / ".rgi").write_text("# no tests, no data\n\n-TT\n-TD\n")
+    monkeypatch.chdir(tmp_path)
+
+    assert find_rgi_config() == "-TT -TD"
+
+
+def test_rgi_config_absent(tmp_path, monkeypatch):
+    """No .rgi file anywhere above cwd yields no pinned options."""
+    from rgi.cli import find_rgi_config
+
+    monkeypatch.chdir(tmp_path)
+
+    assert find_rgi_config() == ""
+
+
+def test_type_definitions_applied_but_not_shown_in_footer(monkeypatch, tmp_path):
+    """Type definitions reach rg on every search but never clutter the footer."""
+    from rgi.cli import build_rgi_fzf_command
+
+    monkeypatch.delenv("RGI_VSCODE_PORT", raising=False)
+    monkeypatch.chdir(tmp_path)
+    args = build_rgi_fzf_command("TODO", ["."], "", "-TT", "--type-add=T:*_test.go")
+
+    footer = args[args.index("--footer") + 1]
+    assert footer == "-TT"
+    assert any("--type-add=T:*_test.go" in arg for arg in args), (
+        f"type definitions must still reach rg: {args}"
+    )
+
+
+def test_type_definitions_not_toggled_into_query(monkeypatch, tmp_path):
+    """Ctrl+\\ toggles pinned filters inline, never the type definitions."""
+    from rgi.shell_scripts import build_start_reload_pinned
+
+    script = build_start_reload_pinned("-TT", "--type-add=T:*_test.go", "--json", "delta")
+
+    pinned_assignment = script.split("pinned_opts=", 1)[1].split(";", 1)[0]
+    assert "--type-add" not in pinned_assignment, (
+        f"type definitions must stay out of the toggleable pinned options: {script}"
+    )
+    assert "--type-add=T:*_test.go" in script
