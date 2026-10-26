@@ -284,7 +284,7 @@ def build_rgi_fzf_command(
         )
     else:
         app.action("enter", f"execute:{enter_execute}", "Open in editor")
-    app.action("ctrl-o", f"execute:{alt_enter_execute}", f"Open in {alt_editor}")
+    app.action("alt-enter", f"execute:{alt_enter_execute}", f"Open in {alt_editor}")
     app.action("ctrl-c", f"execute({copy_command})+abort", "Copy rg command and exit")
     app.action("ctrl-\\", "transform:rgi-toggle-pinned", "Toggle inline/pinned")
     app.action("tab", f"transform-query:{tab_complete}", "Tab completion")

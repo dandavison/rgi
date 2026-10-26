@@ -167,7 +167,7 @@ def test_open_in_editor_invocation(scripts_in_path, tmp_path, monkeypatch):
 def test_open_in_editor_arg_overrides_env(scripts_in_path, tmp_path, monkeypatch):
     """Test: a 3rd arg selects the editor, overriding RGI_EDITOR.
 
-    This is how the alternate-editor key (ctrl-o) opens a result in a second
+    This is how the alternate-editor key (alt-enter) opens a result in a second
     editor without disturbing the Enter default.
     """
     test_file = tmp_path / "test.py"
