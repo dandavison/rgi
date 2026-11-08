@@ -67,9 +67,10 @@ GLOB_EXPAND = """
     fi;
 """
 
-# Mode-aware reload transform
-# Reads state from RGI_STATE_FILE to determine if pinned opts should be prepended
-RELOAD_TRANSFORM = """
+# Mode-aware rg command construction: sets $cmd to the full rg command for
+# the current query. Reads state from RGI_STATE_FILE to determine if pinned
+# opts should be prepended.
+BUILD_CMD = """
     state_file="$RGI_STATE_FILE";
     pinned_opts="";
     if [[ -f "$state_file" ]]; then
@@ -89,7 +90,17 @@ RELOAD_TRANSFORM = """
             cmd="rg {type_args} {implicit_opts}$cmd";
         fi;
     fi;
+"""
+
+RELOAD_TRANSFORM = """
+    {build_cmd}
     printf 'reload:RIPGREP_CONFIG_PATH= eval %q 2>/dev/null | {delta} | rgi-abbrev-home' "$cmd"
+"""
+
+# Prompt for a replacement and apply it to all matches of the current query
+REPLACE = """
+    {build_cmd}
+    rgi-replace "$cmd"
 """
 
 # Start reload for pinned mode (config_args prepended)
@@ -164,14 +175,30 @@ def build_reload_transform(
     Returns:
         One-line shell script for fzf transform
     """
-    glob_expand = oneline(GLOB_EXPAND)
     return oneline(
-        RELOAD_TRANSFORM.format(
-            glob_expand=glob_expand,
-            type_args=type_args,
-            implicit_opts=implicit_opts,
-            delta=delta,
-        )
+        RELOAD_TRANSFORM.format(build_cmd=build_cmd(type_args, implicit_opts), delta=delta)
+    )
+
+
+def build_replace(type_args: str, implicit_opts: str) -> str:
+    """Build the script that prompts for a replacement and applies it.
+
+    Args:
+        type_args: Type definitions, always applied and never toggleable
+        implicit_opts: Implicit rg options (e.g., "--json")
+
+    Returns:
+        One-line shell script for fzf execute
+    """
+    return oneline(REPLACE.format(build_cmd=build_cmd(type_args, implicit_opts)))
+
+
+def build_cmd(type_args: str, implicit_opts: str) -> str:
+    """Build the script that sets $cmd to the full rg command for the query."""
+    return BUILD_CMD.format(
+        glob_expand=oneline(GLOB_EXPAND),
+        type_args=type_args,
+        implicit_opts=implicit_opts,
     )
 
 

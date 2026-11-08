@@ -23,6 +23,7 @@ from rgi.fzfui import App, Config, default_bindings
 from rgi.shell_scripts import (
     CURSOR_POSITION,
     build_reload_transform,
+    build_replace,
     build_start_reload_inline,
     build_start_reload_pinned,
     build_tab_complete,
@@ -229,6 +230,7 @@ def build_rgi_fzf_command(
         start_reload = build_start_reload_inline(type_args, IMPLICIT_OPTS, DELTA_CMD)
 
     tab_complete = build_tab_complete()
+    replace = build_replace(type_args, IMPLICIT_OPTS)
 
     # History-aware enter action
     history_file = str(history_file_for_cwd())
@@ -287,6 +289,11 @@ def build_rgi_fzf_command(
     app.action("alt-enter", f"execute:{alt_enter_execute}", f"Open in {alt_editor}")
     app.action("ctrl-c", f"execute({copy_command})+abort", "Copy rg command and exit")
     app.action("ctrl-\\", "transform:rgi-toggle-pinned", "Toggle inline/pinned")
+    app.action(
+        "ctrl-r",
+        f"execute({save_history} {replace})+transform:{reload_transform}",
+        "Replace all matches",
+    )
     app.action("tab", f"transform-query:{tab_complete}", "Tab completion")
 
     return app.build_args()

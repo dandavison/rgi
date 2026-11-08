@@ -1,0 +1,106 @@
+#!/usr/bin/env -S uv run --script
+#
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""
+Replace ripgrep matches in files.
+
+Usage:
+    rg-replace PATTERN REPLACEMENT [RG_ARGS...]
+    rg --json -r REPLACEMENT [RG_ARGS...] | rg-replace
+
+The first form treats REPLACEMENT as literal text; RG_ARGS (paths, -g, -F,
+etc.) are passed to rg. The second form applies whatever replacements rg
+computed, so capture groups such as $1 work.
+
+rg reports, for each match, a byte range and the replacement text. Ranges are
+applied from the end of each file backwards so that earlier offsets stay valid.
+Only files containing matches are rewritten.
+"""
+
+import base64
+import json
+import os
+import subprocess
+import sys
+
+Edit = tuple[int, int, bytes, bytes]  # start, end, matched bytes, replacement bytes
+
+
+def decode(data: dict) -> bytes:
+    """Decode an rg JSON text-or-bytes object."""
+    if "text" in data:
+        return data["text"].encode()
+    return base64.b64decode(data["bytes"])
+
+
+def parse(rg_json: str) -> dict[bytes, list[Edit]]:
+    edits: dict[bytes, list[Edit]] = {}
+    for line in rg_json.splitlines():
+        if not line.strip():
+            continue
+        entry = json.loads(line)
+        if entry["type"] != "match":
+            continue
+        data = entry["data"]
+        path = decode(data["path"])
+        offset = data["absolute_offset"]
+        for submatch in data["submatches"]:
+            if "replacement" not in submatch:
+                sys.exit("rg-replace: rg output contains no replacements; run rg with -r")
+            edits.setdefault(path, []).append(
+                (
+                    offset + submatch["start"],
+                    offset + submatch["end"],
+                    decode(submatch["match"]),
+                    decode(submatch["replacement"]),
+                )
+            )
+    return edits
+
+
+def apply(path: bytes, edits: list[Edit]) -> bytes:
+    with open(path, "rb") as f:
+        content = f.read()
+    for start, end, matched, replacement in sorted(set(edits), reverse=True):
+        if content[start:end] != matched:
+            sys.exit(f"rg-replace: {os.fsdecode(path)} changed since rg ran; nothing written")
+        content = content[:start] + replacement + content[end:]
+    return content
+
+
+def replace(rg_json: str) -> None:
+    edits = parse(rg_json)
+    # Compute every file's new content before writing any, so that an error
+    # leaves all files unchanged.
+    new_contents = {path: apply(path, file_edits) for path, file_edits in edits.items()}
+    for path, content in new_contents.items():
+        with open(path, "wb") as f:
+            f.write(content)
+    n_matches = sum(len(file_edits) for file_edits in edits.values())
+    print(f"rg-replace: {n_matches} replacements in {len(edits)} files", file=sys.stderr)
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if not args and not sys.stdin.isatty():
+        replace(sys.stdin.read())
+    elif len(args) >= 2:
+        pattern, replacement, *rg_args = args
+        literal = replacement.replace("$", "$$")
+        rg = subprocess.run(
+            ["rg", "--json", "-r", literal, *rg_args, "-e", pattern],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        if rg.returncode == 2:
+            sys.exit(2)
+        replace(rg.stdout)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

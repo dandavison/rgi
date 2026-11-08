@@ -40,6 +40,8 @@ src/rgi/scripts/
 ├── rgi                 # Main script - builds fzf command
 ├── rgi-preview         # Preview script - runs bat on selected file
 ├── rgi-toggle-pinned   # Handles ctrl-\ toggle between modes
+├── rgi-replace         # Prompts for replacement text on ctrl-r
+├── rg-replace          # Applies replacements from rg --json -r output
 └── open-in-editor      # Opens file:line in configured editor
 ```
 
@@ -75,6 +77,7 @@ src/rgi/scripts/
 |-----|--------|
 | `enter` | Open file in editor at line |
 | `ctrl-\` | Toggle pinned/inline mode |
+| `ctrl-r` | Replace all matches (`rgi-replace` prompts, `rg-replace` applies) |
 | `tab` | Path completion |
 | `alt-up/down` | History navigation |
 
