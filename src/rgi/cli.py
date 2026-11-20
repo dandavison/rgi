@@ -5,7 +5,7 @@ This is the main entry point for rgi. It operates in "command mode" where
 the fzf query line IS the ripgrep command being constructed.
 
 Architecture:
-- Framework layer (rgi.fzfui): Generic fzf UI framework (mirrors standalone fzfui)
+- Framework layer (fzfui.fzf): builds the fzf command from a Config and raw bindings
 - Shell scripts layer (rgi.shell_scripts): Bash script templates
 - Application layer (this module): rgi-specific logic and configuration
 """
@@ -19,7 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from rgi.fzfui import App, Config, default_bindings
+from fzfui.fzf import Config, Fzf, default_bindings
+
 from rgi.shell_scripts import (
     CURSOR_POSITION,
     build_reload_transform,
@@ -260,41 +261,40 @@ def build_rgi_fzf_command(
         bindings=default_bindings(),
     )
 
-    # Build command with App (mirrors fzfui.App)
-    app = App(config)
+    app = Fzf(config)
 
     # Add rgi-specific actions
-    app.action("start", f"reload:{start_reload}", "Initial load")
+    app.bind("start", f"reload:{start_reload}", "Initial load")
 
     # Cursor positioning on startup (only when no pattern given)
     if not pattern and not paths and not rg_opts:
-        app.action("result", f"transform:{CURSOR_POSITION}", "Position cursor")
+        app.bind("result", f"transform:{CURSOR_POSITION}", "Position cursor")
     else:
-        app.action("result", "ignore", "Skip cursor positioning")
+        app.bind("result", "ignore", "Skip cursor positioning")
 
-    app.action("change", f"transform:{reload_transform}", "Reload on change")
+    app.bind("change", f"transform:{reload_transform}", "Reload on change")
     if vscode_port:
-        app.action(
+        app.bind(
             "focus",
             "execute-silent([[ -n {1} ]] && rgi-vscode-open {1} {2} 0)",
             "Preview hit in vscode",
         )
-        app.action(
+        app.bind(
             "enter",
             f"execute-silent({save_history} rgi-vscode-open {{1}} {{2}} 1)",
             "Focus hit in vscode",
         )
     else:
-        app.action("enter", f"execute:{enter_execute}", "Open in editor")
-    app.action("alt-enter", f"execute:{alt_enter_execute}", f"Open in {alt_editor}")
-    app.action("ctrl-c", f"execute({copy_command})+abort", "Copy rg command and exit")
-    app.action("ctrl-\\", "transform:rgi-toggle-pinned", "Toggle inline/pinned")
-    app.action(
+        app.bind("enter", f"execute:{enter_execute}", "Open in editor")
+    app.bind("alt-enter", f"execute:{alt_enter_execute}", f"Open in {alt_editor}")
+    app.bind("ctrl-c", f"execute({copy_command})+abort", "Copy rg command and exit")
+    app.bind("ctrl-\\", "transform:rgi-toggle-pinned", "Toggle inline/pinned")
+    app.bind(
         "ctrl-r",
         f"execute({save_history} {replace})+transform:{reload_transform}",
         "Replace all matches",
     )
-    app.action("tab", f"transform-query:{tab_complete}", "Tab completion")
+    app.bind("tab", f"transform-query:{tab_complete}", "Tab completion")
 
     return app.build_args()
 
