@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from fzfui.fzf import Config, Fzf, default_bindings
+from fzfui.fzf import Config, Fzf
 
 from rgi.shell_scripts import (
     CURSOR_POSITION,
@@ -258,7 +258,6 @@ def build_rgi_fzf_command(
         preview_window="up,70%,~3,noinfo,+{2}-10",
         history_file=history_file,
         footer=initial_footer,
-        bindings=default_bindings(),
     )
 
     app = Fzf(config)
