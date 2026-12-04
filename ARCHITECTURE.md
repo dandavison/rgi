@@ -38,7 +38,7 @@ Toggle with `ctrl-]`. State stored in `/tmp/rgi-pinned-{pid}.state`.
 ```
 src/rgi/scripts/
 ├── rgi                 # Main script - builds fzf command
-├── rgi-preview         # Preview script - runs bat on selected file
+├── rgi-preview         # Preview script - runs delta cat on selected file
 ├── rgi-toggle-pinned   # Handles ctrl-\ toggle between modes
 ├── rgi-replace         # Prompts for replacement text on ctrl-r
 ├── rg-replace          # Applies replacements from rg --json -r output
@@ -65,7 +65,7 @@ src/rgi/scripts/
 │                                                             │
 │  Results: [file:line: matching content...]                  │
 │                                                             │
-│  Preview: bat showing file context                          │
+│  Preview: delta cat showing file context                    │
 │                                                             │
 │  Footer: [-g '!*.test.go' -g '!*.mock.go' ...]              │
 └─────────────────────────────────────────────────────────────┘

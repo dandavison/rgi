@@ -5,13 +5,14 @@ line="$2"
 
 case "$file" in
   *.md|*.markdown)
-    if [[ -z "$RGI_PREVIEW_RAW" ]] && command -v mdcat &>/dev/null; then
-      mdcat --ansi "$file"
-    else
-      bat --color=always --style=header,grid --terminal-width=999 -H "$line" "$file"
+    if [[ -z "$RGI_PREVIEW_RAW" ]]; then
+      exec env DELTA_FEATURES=+render-markdown delta --paging=never cat "$file"
     fi
     ;;
-  *)
-    bat --color=always --style=header,grid --terminal-width=999 -H "$line" "$file"
-    ;;
 esac
+
+if [[ -n "$line" ]]; then
+  exec env DELTA_FEATURES=+-render-markdown delta --paging=never --width=999 --line-numbers cat -H "$line" "$file"
+else
+  exec env DELTA_FEATURES=+-render-markdown delta --paging=never --width=999 --line-numbers cat "$file"
+fi

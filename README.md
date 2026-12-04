@@ -60,7 +60,7 @@ Set `RGI_EDITOR` to one of the values with built-in support (`vscode`, `cursor`,
 
 ## Installation
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), [ripgrep](https://github.com/BurntSushi/ripgrep), [fzf](https://github.com/junegunn/fzf), [bat](https://github.com/sharkdp/bat), [delta](https://dandavison.github.io/delta/installation.html) (e.g. on macos `brew install uv ripgrep fzf bat git-delta`).
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), [ripgrep](https://github.com/BurntSushi/ripgrep), [fzf](https://github.com/junegunn/fzf), [delta](https://dandavison.github.io/delta/installation.html) (e.g. on macos `brew install uv ripgrep fzf git-delta`).
 
 Then:
 

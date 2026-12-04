@@ -73,7 +73,7 @@ def test_rgi_preview_invocation(scripts_in_path, tmp_path):
     directory to PATH, making rgi-preview available. Fzf then invokes it as:
     rgi-preview <filepath> <linenumber>
 
-    Note: rgi-preview requires 'bat' to be installed. In CI, bat may not be
+    Note: rgi-preview requires 'delta' to be installed. In CI, delta may not be
     available, so we accept exit code 127 (command not found) as valid since
     it proves the script was invoked.
     """
@@ -89,16 +89,16 @@ def test_rgi_preview_invocation(scripts_in_path, tmp_path):
         timeout=5,
     )
 
-    # The script should be invocable, even if bat is not installed
-    # Exit code 127 means 'command not found' (bat not installed) - this is OK
-    # Exit code 0 means it worked (bat is installed)
+    # The script should be invocable, even if delta is not installed
+    # Exit code 127 means 'command not found' (delta not installed) - this is OK
+    # Exit code 0 means it worked (delta is installed)
     # Any other exit code is an actual error
     if result.returncode == 127:
-        # Verify it's specifically bat that's missing
-        assert "bat: command not found" in result.stderr, f"Unexpected error: {result.stderr}"
+        # Verify it's specifically delta that's missing
+        assert "delta" in result.stderr, f"Unexpected error: {result.stderr}"
         return
 
-    # If bat is installed, it should work properly
+    # If delta is installed, it should work properly
     assert result.returncode == 0, f"rgi-preview failed: {result.stderr}"
 
     # Should show content around line 2
