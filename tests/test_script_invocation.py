@@ -107,6 +107,58 @@ def test_rgi_preview_invocation(scripts_in_path, tmp_path):
     )
 
 
+def test_rgi_preview_uses_delta_cat_without_bat_or_mdcat(scripts_in_path, tmp_path):
+    """Test: rgi-preview works using delta cat alone (no bat or mdcat on PATH)."""
+    delta_bin = shutil.which("delta")
+    assert delta_bin is not None, "delta must be on PATH for this test"
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    os.symlink(delta_bin, bin_dir / "delta")
+
+    env = os.environ.copy()
+    env["PATH"] = f"{scripts_in_path}:{bin_dir}:/bin:/usr/bin"
+    env.pop("RGI_PREVIEW_RAW", None)
+
+    code_file = tmp_path / "sample.rs"
+    code_file.write_text("fn main() {\n    let x = 42;\n}\n")
+    res = subprocess.run(
+        ["rgi-preview", str(code_file), "2"],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=5,
+    )
+    assert res.returncode == 0, f"rgi-preview failed without bat: {res.stderr}"
+    assert "let" in res.stdout and "42" in res.stdout, f"unexpected output:\n{res.stdout}"
+
+    md_file = tmp_path / "notes.md"
+    md_file.write_text("# Heading\n\nSee [Example](https://example.com).\n")
+    md_res = subprocess.run(
+        ["rgi-preview", str(md_file), "1"],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=5,
+    )
+    assert md_res.returncode == 0, f"rgi-preview markdown failed without mdcat: {md_res.stderr}"
+    assert "Heading" in md_res.stdout and "# Heading" not in md_res.stdout, (
+        f"expected rendered markdown, got:\n{md_res.stdout}"
+    )
+
+    raw_env = env.copy()
+    raw_env["RGI_PREVIEW_RAW"] = "1"
+    raw_res = subprocess.run(
+        ["rgi-preview", str(md_file), "1"],
+        capture_output=True,
+        text=True,
+        env=raw_env,
+        timeout=5,
+    )
+    assert raw_res.returncode == 0, f"rgi-preview raw markdown failed: {raw_res.stderr}"
+    assert "# Heading" in raw_res.stdout, f"expected raw markdown, got:\n{raw_res.stdout}"
+
+
 def test_rgi_switch_mode_invocation(scripts_in_path):
     """Test: Verify rgi-switch-mode script exists and has correct structure.
 
