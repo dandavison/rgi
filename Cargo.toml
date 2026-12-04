@@ -1,0 +1,26 @@
+[package]
+name = "rgi"
+version = "0.1.0"
+edition = "2021"
+description = "Interactive file search via ripgrep, fzf, and delta"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/dandavison/rgi"
+keywords = ["ripgrep", "rg", "fzf", "search", "delta"]
+categories = ["command-line-utilities"]
+
+[lib]
+name = "rgi"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rgi"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+shell-words = "1.1"
+
+[dev-dependencies]
+tempfile = "3"
