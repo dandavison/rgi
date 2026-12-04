@@ -77,6 +77,22 @@ pub struct FzfBuildParams<'a> {
     pub host: &'a Host,
 }
 
+/// Whether `arg` is one of `rgi`'s hidden internal callback subcommands invoked by `fzf`.
+pub fn is_internal_callback(arg: &str) -> bool {
+    matches!(
+        arg,
+        "_preview"
+            | "_switch-mode"
+            | "_toggle-pinned"
+            | "_open"
+            | "_copy"
+            | "_replace"
+            | "_rg-replace"
+            | "_vscode-open"
+            | "_abbrev-home"
+    )
+}
+
 /// Main entry point for `rgi`, usable both standalone and embedded in `delta`.
 pub fn run(
     args: impl IntoIterator<Item = OsString>,
