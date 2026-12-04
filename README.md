@@ -60,21 +60,12 @@ Set `RGI_EDITOR` to one of the values with built-in support (`vscode`, `cursor`,
 
 ## Installation
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), [ripgrep](https://github.com/BurntSushi/ripgrep), [fzf](https://github.com/junegunn/fzf), [delta](https://dandavison.github.io/delta/installation.html) (e.g. on macos `brew install uv ripgrep fzf git-delta`).
+Install [ripgrep](https://github.com/BurntSushi/ripgrep), [fzf](https://github.com/junegunn/fzf), and [delta](https://dandavison.github.io/delta/installation.html) (e.g. on macOS `brew install ripgrep fzf git-delta`).
 
 Then:
 
 ```
-uv tool install git+https://github.com/dandavison/rgi
+cargo install rgi
 export RGI_EDITOR=vscode  # vscode | cursor | idea | zed | vim | emacs | pycharm | helix | wormhole | /path/to/custom-editor
-```
-
-<br>
-
-**Update to latest version**
-
-```
-uv tool uninstall rgi
-uv tool install git+https://github.com/dandavison/rgi
 ```
 
