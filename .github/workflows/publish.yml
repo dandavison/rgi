@@ -1,0 +1,50 @@
+name: Publish
+
+# Run by hand (`gh workflow run publish.yml`): checks that Cargo.toml's version is not on crates.io,
+# runs CI, then publishes the crate. Publishing uses crates.io's trusted publishing, which needs
+# this repository and workflow added under the crate's Trusted Publishing settings on crates.io.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - name: Require main
+      if: github.ref != 'refs/heads/main'
+      run: |
+        echo "Publish from main, not ${{ github.ref }}." >&2
+        exit 1
+    - name: Require an unpublished version
+      run: |
+        name=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')
+        version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+        status=$(curl -s -o /dev/null -w '%{http_code}' -A 'rgi publish workflow (github.com/dandavison/rgi)' \
+          "https://crates.io/api/v1/crates/$name/$version")
+        case $status in
+          404) echo "$name $version is not on crates.io." ;;
+          200) echo "$name $version is already on crates.io: bump the version in Cargo.toml." >&2; exit 1 ;;
+          *) echo "crates.io answered $status for $name $version." >&2; exit 1 ;;
+        esac
+
+  ci:
+    needs: check-version
+    uses: ./.github/workflows/test.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - uses: actions/checkout@v6
+    - uses: rust-lang/crates-io-auth-action@v1
+      id: auth
+    - run: cargo publish
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
