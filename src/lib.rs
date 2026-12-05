@@ -62,6 +62,25 @@ pub struct ParsedArgs {
     pub rg_opts: String,
 }
 
+/// Optional user-facing overrides supplied by a host (e.g. `delta`'s `[delta "rgi"]` gitconfig).
+/// Any `None` field falls back to the corresponding `RGI_*` environment variable or built-in default.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Options {
+    /// Overrides `fzf --preview-window` (default: `up,70%,~3,noinfo,+{2}-10`).
+    /// Falls back to `RGI_PREVIEW_WINDOW`.
+    pub preview_window: Option<String>,
+    /// Overrides editor opened on `Enter` (falls back to `RGI_EDITOR` / `EDITOR`).
+    pub editor: Option<String>,
+    /// Overrides editor opened on `Alt+Enter` (falls back to `RGI_ALT_EDITOR` / `"wormhole"`).
+    pub alt_editor: Option<String>,
+    /// Extra `fzf` CLI arguments appended after `rgi`'s defaults (shell-split; falls back to `RGI_FZF_OPTS`).
+    pub fzf_opts: Option<String>,
+    /// If `Some(true)`, show raw syntax-highlighted markdown in previews (falls back to `RGI_PREVIEW_RAW`).
+    pub preview_raw: Option<bool>,
+    /// Extra delta feature to enable when formatting `rg` results (e.g. `"rgi"`).
+    pub delta_feature: Option<String>,
+}
+
 /// Options used to build the `fzf` command line.
 #[derive(Debug, Clone)]
 pub struct FzfBuildParams<'a> {
@@ -97,6 +116,15 @@ pub fn is_internal_callback(arg: &str) -> bool {
 pub fn run(
     args: impl IntoIterator<Item = OsString>,
     host: Host,
+) -> Result<i32, Box<dyn std::error::Error>> {
+    run_with_options(args, host, Options::default())
+}
+
+/// Entry point for `rgi` with host-supplied configuration overrides (e.g. from `[delta "rgi"]`).
+pub fn run_with_options(
+    args: impl IntoIterator<Item = OsString>,
+    host: Host,
+    options: Options,
 ) -> Result<i32, Box<dyn std::error::Error>> {
     let args: Vec<String> = args
         .into_iter()
@@ -151,23 +179,48 @@ pub fn run(
             .ok()
             .filter(|s| !s.is_empty())
     });
-    let alt_editor = std::env::var("RGI_ALT_EDITOR")
-        .ok()
+    let alt_editor = options
+        .alt_editor
+        .clone()
         .filter(|s| !s.is_empty())
+        .or_else(|| {
+            std::env::var("RGI_ALT_EDITOR")
+                .ok()
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or_else(|| "wormhole".to_string());
 
-    let fzf_args = build_rgi_fzf_command(&FzfBuildParams {
-        mode: parsed.mode,
-        pattern: &parsed.pattern,
-        paths: &parsed.paths,
-        rg_opts: &parsed.rg_opts,
-        config_args: &config_args,
-        type_args: &type_args,
-        history_file: &history_file_str,
-        vscode_port: vscode_port.as_deref(),
-        alt_editor: &alt_editor,
-        host: &host,
-    });
+    let effective_options = Options {
+        preview_window: options
+            .preview_window
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                std::env::var("RGI_PREVIEW_WINDOW")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+            }),
+        fzf_opts: options
+            .fzf_opts
+            .filter(|s| !s.is_empty())
+            .or_else(|| std::env::var("RGI_FZF_OPTS").ok().filter(|s| !s.is_empty())),
+        ..options
+    };
+
+    let fzf_args = build_rgi_fzf_command_with_options(
+        &FzfBuildParams {
+            mode: parsed.mode,
+            pattern: &parsed.pattern,
+            paths: &parsed.paths,
+            rg_opts: &parsed.rg_opts,
+            config_args: &config_args,
+            type_args: &type_args,
+            history_file: &history_file_str,
+            vscode_port: vscode_port.as_deref(),
+            alt_editor: &alt_editor,
+            host: &host,
+        },
+        &effective_options,
+    )?;
 
     let mut cmd = Command::new(&fzf_args[0]);
     cmd.args(&fzf_args[1..])
@@ -176,6 +229,20 @@ pub fn run(
 
     if let Some(ref port) = vscode_port {
         cmd.env("RGI_VSCODE_PORT", port);
+    }
+    if let Some(ref editor) = effective_options.editor {
+        if !editor.is_empty() {
+            cmd.env("RGI_EDITOR", editor);
+        }
+    }
+    match effective_options.preview_raw {
+        Some(true) => {
+            cmd.env("RGI_PREVIEW_RAW", "1");
+        }
+        Some(false) => {
+            cmd.env_remove("RGI_PREVIEW_RAW");
+        }
+        None => {}
     }
 
     let status = cmd.status()?;
@@ -378,11 +445,31 @@ pub fn build_initial_query(pattern: &str, paths: &[String], rg_opts: &str) -> St
 
 /// Build the complete `fzf` command argv for `rgi`.
 pub fn build_rgi_fzf_command(params: &FzfBuildParams<'_>) -> Vec<String> {
+    build_rgi_fzf_command_with_options(params, &Options::default())
+        .expect("default options are always valid")
+}
+
+/// Build the complete `fzf` command argv for `rgi` with optional overrides.
+pub fn build_rgi_fzf_command_with_options(
+    params: &FzfBuildParams<'_>,
+    options: &Options,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let cb = params.host.callback_prefix_shell();
-    let delta_cmd = format!(
+    let base_delta_cmd = format!(
         "{} --grep-output-type classic",
         params.host.delta_exe_shell()
     );
+    let delta_cmd = match options.delta_feature.as_deref().filter(|s| !s.is_empty()) {
+        Some(feature) => {
+            let existing = std::env::var("DELTA_FEATURES").unwrap_or_default();
+            let merged = merge_delta_feature(&existing, feature);
+            format!(
+                "DELTA_FEATURES={} {base_delta_cmd}",
+                shell_words::quote(&merged)
+            )
+        }
+        None => base_delta_cmd,
+    };
     let quoted_history = shell_words::quote(params.history_file);
     let save_history = format!(
         r#"[[ "$(tail -1 {quoted_history} 2>/dev/null)" != {{q}} ]] && echo {{q}} >> {quoted_history};"#
@@ -393,6 +480,18 @@ pub fn build_rgi_fzf_command(params: &FzfBuildParams<'_>) -> Vec<String> {
         Mode::Pattern => params.pattern.to_string(),
     };
     let initial_footer = params.config_args.to_string();
+    let preview_window = options
+        .preview_window
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(PREVIEW_WINDOW)
+        .to_string();
+    let extra_fzf_opts = match options.fzf_opts.as_deref().filter(|s| !s.is_empty()) {
+        Some(raw) => {
+            shell_words::split(raw).map_err(|e| format!("invalid rgi fzf options {raw:?}: {e}"))?
+        }
+        None => Vec::new(),
+    };
 
     let config = Config {
         disabled: true,
@@ -403,9 +502,10 @@ pub fn build_rgi_fzf_command(params: &FzfBuildParams<'_>) -> Vec<String> {
         } else {
             Some(format!("[[ -n {{1}} ]] && {cb} _preview {{1}} {{2}}"))
         },
-        preview_window: PREVIEW_WINDOW.to_string(),
+        preview_window,
         history_file: Some(params.history_file.to_string()),
         footer: initial_footer,
+        fzf_options: extra_fzf_opts,
         ..Config::default()
     };
 
@@ -510,7 +610,22 @@ pub fn build_rgi_fzf_command(params: &FzfBuildParams<'_>) -> Vec<String> {
         }
     }
 
-    app.build_args()
+    Ok(app.build_args())
+}
+
+fn merge_delta_feature(existing: &str, feature: &str) -> String {
+    let trimmed = existing.trim();
+    if trimmed.is_empty() {
+        format!("+{feature}")
+    } else if trimmed
+        .trim_start_matches('+')
+        .split_whitespace()
+        .any(|f| f == feature)
+    {
+        trimmed.to_string()
+    } else {
+        format!("{trimmed} {feature}")
+    }
 }
 
 fn bind_open_and_common(app: &mut Fzf, params: &FzfBuildParams<'_>, cb: &str, save_history: &str) {
@@ -750,6 +865,54 @@ mod tests {
         assert!(start.contains("'/opt/my tools/delta' --grep-output-type classic"));
         assert!(start.contains("'/opt/my tools/delta' rg _abbrev-home"));
         assert!(start.contains("--type-add=T:*_test.go"));
+    }
+
+    #[test]
+    fn build_fzf_args_with_options_overrides_preview_window_fzf_opts_and_delta_feature() {
+        let host = test_host();
+        let options = Options {
+            preview_window: Some("right,50%,~3".into()),
+            fzf_opts: Some("--border=rounded --height=80%".into()),
+            delta_feature: Some("rgi".into()),
+            ..Options::default()
+        };
+        let args = build_rgi_fzf_command_with_options(
+            &FzfBuildParams {
+                mode: Mode::Command,
+                pattern: "foo",
+                paths: &[],
+                rg_opts: "",
+                config_args: "",
+                type_args: "",
+                history_file: "/tmp/hist",
+                vscode_port: None,
+                alt_editor: "helix",
+                host: &host,
+            },
+            &options,
+        )
+        .unwrap();
+
+        let pw_idx = args.iter().position(|a| a == "--preview-window").unwrap();
+        assert_eq!(args[pw_idx + 1], "right,50%,~3");
+        assert_eq!(args[args.len() - 2], "--border=rounded");
+        assert_eq!(args[args.len() - 1], "--height=80%");
+        let start = find_binding(&args, "start").unwrap();
+        assert!(
+            start.contains("DELTA_FEATURES=") && start.contains("rgi"),
+            "expected DELTA_FEATURES with rgi in start binding:\n{start}"
+        );
+    }
+
+    #[test]
+    fn merge_delta_feature_preserves_existing_and_avoids_duplicates() {
+        assert_eq!(merge_delta_feature("", "rgi"), "+rgi");
+        assert_eq!(merge_delta_feature("+dark", "rgi"), "+dark rgi");
+        assert_eq!(
+            merge_delta_feature("side-by-side", "rgi"),
+            "side-by-side rgi"
+        );
+        assert_eq!(merge_delta_feature("+rgi", "rgi"), "+rgi");
     }
 
     #[test]

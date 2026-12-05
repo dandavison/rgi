@@ -1,6 +1,6 @@
 [package]
 name = "rgi"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Interactive file search via ripgrep, fzf, and delta"
 license = "MIT"
