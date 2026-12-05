@@ -1,9 +1,0 @@
-#!/bin/bash
-# Prompt for a replacement and apply it to every match of the rg command $1,
-# which must output rg JSON. An empty replacement cancels.
-
-cmd="$1"
-read -e -r -p "Replace with: " replacement || exit 0
-[[ -z "$replacement" ]] && exit 0
-literal="${replacement//\$/\$\$}"
-RIPGREP_CONFIG_PATH= eval "$cmd -r $(printf %q "$literal")" | rg-replace
