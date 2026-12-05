@@ -9,267 +9,53 @@ on:
 
 jobs:
   test:
-    name: Test on ${{ matrix.os }} - Python ${{ matrix.python-version }}
+    name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python-version: ['3.9', '3.10', '3.11', '3.12']
-        # Windows tests are more complex due to tmux requirements
-        # We'll handle Windows separately if needed
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install system dependencies (Ubuntu)
+      - name: Install ripgrep (Ubuntu)
         if: matrix.os == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y tmux
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
 
-          # Install ripgrep (rg)
-          echo "Installing ripgrep..."
-          curl -LO https://github.com/BurntSushi/ripgrep/releases/download/14.1.0/ripgrep_14.1.0-1_amd64.deb
-          sudo dpkg -i ripgrep_14.1.0-1_amd64.deb
-          rm ripgrep_14.1.0-1_amd64.deb
-
-          # Install bat
-          echo "Installing bat..."
-          curl -LO https://github.com/sharkdp/bat/releases/download/v0.24.0/bat_0.24.0_amd64.deb
-          sudo dpkg -i bat_0.24.0_amd64.deb
-          rm bat_0.24.0_amd64.deb
-
-          # Install delta
-          echo "Installing delta..."
-          curl -LO https://github.com/dandavison/delta/releases/download/0.18.2/git-delta_0.18.2_amd64.deb
-          sudo dpkg -i git-delta_0.18.2_amd64.deb
-          rm git-delta_0.18.2_amd64.deb
-
-          # Install fzf (latest version for better compatibility)
-          echo "Installing fzf..."
-          curl -LO https://github.com/junegunn/fzf/releases/download/v0.55.0/fzf-0.55.0-linux_amd64.tar.gz
-          tar xzf fzf-0.55.0-linux_amd64.tar.gz
-          sudo mv fzf /usr/local/bin/
-          rm fzf-0.55.0-linux_amd64.tar.gz
-
-      - name: Install system dependencies (macOS)
+      - name: Install ripgrep (macOS)
         if: matrix.os == 'macos-latest'
-        run: |
-          brew install tmux ripgrep bat fzf git-delta
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v3
-        with:
-          enable-cache: true
-
-      - name: Install Python dependencies
-        run: |
-          uv venv
-          uv pip install -e .
-          uv pip install pytest pytest-timeout pytest-pretty
-
-      - name: Verify installations
-        run: |
-          echo "=== System info ==="
-          uname -a
-          echo "=== Python version ==="
-          python --version
-          echo "=== tmux version ==="
-          tmux -V
-          echo "=== ripgrep (rg) version ==="
-          rg --version
-          echo "=== bat version ==="
-          bat --version
-          echo "=== delta version ==="
-          delta --version
-          echo "=== fzf version ==="
-          fzf --version
-          echo "=== uv version ==="
-          uv --version
+        run: brew install ripgrep
 
       - name: Run tests
-        run: |
-          uv run pytest tests/ -v --tb=short --timeout=60
-        env:
-          TERM: xterm-256color
-          CI: true
+        run: cargo test --verbose
 
-      - name: Type check
-        run: |
-          uvx ty check
-        continue-on-error: true # Don't fail the build on type errors for now
-
-      - name: Upload test results on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-failure-${{ matrix.os }}-py${{ matrix.python-version }}
-          path: |
-            tests/test-fixture-*
-          retention-days: 7
-
-  # Separate job for Windows testing with WSL
-  test-windows:
-    name: Test on Windows with WSL
+  check-windows:
+    name: Check (windows-latest)
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.11'] # Test with one Python version for Windows
-    timeout-minutes: 20 # Reduced timeout - if it takes longer, something is wrong
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check build
+        run: cargo check --all-targets
 
-      - name: Setup WSL
-        uses: Vampire/setup-wsl@v3
+  rustfmt:
+    name: Rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          distribution: Ubuntu-22.04
-          wsl-shell-user: runner
-          additional-packages: |
-            tmux
-            ripgrep
-            python3-pip
-            python3-venv
-            curl
-            git
-            wget
+          components: rustfmt
+      - run: cargo fmt --all --check
 
-      - name: Install bat
-        shell: wsl-bash {0}
-        timeout-minutes: 5
-        run: |
-          # Install bat binary directly without sudo
-          echo "Installing bat..."
-          mkdir -p $HOME/.local/bin
-          cd /tmp
-          curl -LO https://github.com/sharkdp/bat/releases/download/v0.24.0/bat-v0.24.0-x86_64-unknown-linux-gnu.tar.gz
-          tar xzf bat-v0.24.0-x86_64-unknown-linux-gnu.tar.gz --no-same-owner 2>/dev/null || true
-          mv bat-v0.24.0-x86_64-unknown-linux-gnu/bat $HOME/.local/bin/
-          rm -rf bat-v0.24.0-x86_64-unknown-linux-gnu bat-v0.24.0-x86_64-unknown-linux-gnu.tar.gz
-          cd -
-          export PATH="$HOME/.local/bin:$PATH"
-          bat --version
-          echo "Bat installed successfully"
-
-      - name: Install delta
-        shell: wsl-bash {0}
-        timeout-minutes: 5
-        run: |
-          # Install delta binary directly without sudo
-          echo "Installing delta..."
-          mkdir -p $HOME/.local/bin
-          cd /tmp
-          curl -LO https://github.com/dandavison/delta/releases/download/0.18.2/delta-0.18.2-x86_64-unknown-linux-gnu.tar.gz
-          tar xzf delta-0.18.2-x86_64-unknown-linux-gnu.tar.gz --no-same-owner 2>/dev/null || true
-          mv delta-0.18.2-x86_64-unknown-linux-gnu/delta $HOME/.local/bin/
-          rm -rf delta-0.18.2-x86_64-unknown-linux-gnu delta-0.18.2-x86_64-unknown-linux-gnu.tar.gz
-          cd -
-          export PATH="$HOME/.local/bin:$PATH"
-          delta --version
-          echo "Delta installed successfully"
-
-      - name: Install fzf
-        shell: wsl-bash {0}
-        timeout-minutes: 5
-        run: |
-          # Install newer fzf binary to support start: binding
-          echo "Installing newer fzf..."
-          cd /tmp
-          wget -q https://github.com/junegunn/fzf/releases/download/v0.55.0/fzf-0.55.0-linux_amd64.tar.gz
-          tar xzf fzf-0.55.0-linux_amd64.tar.gz
-          mkdir -p $HOME/.local/bin
-          mv fzf $HOME/.local/bin/
-          rm -f fzf-0.55.0-linux_amd64.tar.gz
-          cd -
-          export PATH="$HOME/.local/bin:$PATH"
-          fzf --version
-          echo "fzf installed successfully"
-
-      - name: Install rgi
-        shell: wsl-bash {0}
-        timeout-minutes: 10
-        run: |
-          # Install uv as recommended in README
-          echo "Installing uv..."
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-
-          # Add uv to PATH
-          export PATH="$HOME/.local/bin:$PATH"
-
-          # Copy project to WSL filesystem to avoid permission issues
-          echo "Copying project to WSL filesystem..."
-          cp -r . /tmp/rgi-install
-          cd /tmp/rgi-install
-
-          # Install rgi using uv tool install as per README
-          echo "Installing rgi with uv tool install..."
-          uv tool install .
-
-          # Go back to original directory
-          cd -
-
-          # Install pytest for testing
-          echo "Installing pytest for tests..."
-          python3 -m pip install --user pytest pytest-timeout
-
-          echo "Installation complete"
-
-      - name: Verify installations
-        shell: wsl-bash {0}
-        timeout-minutes: 2
-        run: |
-          # Set up PATH for uv, delta, and tools
-          export PATH="$HOME/.local/bin:$PATH"
-
-          echo "=== System info ==="
-          uname -a
-          echo "=== Python version ==="
-          python3 --version
-          echo "=== tmux version ==="
-          tmux -V
-          echo "=== ripgrep (rg) version ==="
-          rg --version
-          echo "=== bat version ==="
-          bat --version
-          echo "=== delta version ==="
-          delta --version
-          echo "=== fzf version ==="
-          fzf --version
-          echo "=== uv version ==="
-          uv --version
-          echo "=== pytest installed ==="
-          python3 -m pytest --version || echo "pytest not found"
-          echo "=== rgi installed ==="
-          which rgi
-          # Note: rgi doesn't support --help; it always runs interactively
-
-      - name: Run tests
-        shell: wsl-bash {0}
-        timeout-minutes: 10
-        run: |
-          # Set up PATH for all tools (uv, bat, delta, fzf, rgi)
-          export PATH="$HOME/.local/bin:$PATH"
-
-          export TERM=xterm-256color
-          export CI=true
-
-          # Run all tests against the uv-installed rgi
-          python3 -m pytest tests/ -v --tb=short --timeout=60
-
-      - name: Upload test results on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          name: test-failure-windows-py${{ matrix.python-version }}
-          path: |
-            tests/test-fixture-*
-          retention-days: 7
+          components: clippy
+      - run: cargo clippy --all-targets -- -D warnings
