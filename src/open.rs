@@ -3,9 +3,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::{expand_tilde, find_executable, is_executable, resolve_absolute_path};
+use crate::{expand_tilde, find_executable, is_executable, resolve_absolute_path, Host};
 
-pub fn run(args: &[String]) -> Result<i32, Box<dyn std::error::Error>> {
+pub fn run(args: &[String], host: &Host) -> Result<i32, Box<dyn std::error::Error>> {
     let raw_file = args.first().map(String::as_str).unwrap_or("");
     let line = args.get(1).map(String::as_str).unwrap_or("");
     let explicit_editor = args.get(2).map(String::as_str).filter(|s| !s.is_empty());
@@ -20,6 +20,16 @@ pub fn run(args: &[String]) -> Result<i32, Box<dyn std::error::Error>> {
     }
 
     match editor.as_str() {
+        "delta" => {
+            let mut cmd = Command::new(&host.delta_exe);
+            cmd.arg("tui");
+            if !line.is_empty() {
+                cmd.args(["--line", line]);
+            }
+            cmd.arg(&file);
+            let status = cmd.status()?;
+            Ok(status.code().unwrap_or(1))
+        }
         "emacs" | "emacsclient" => {
             if find_executable("emacsclient").is_none() {
                 eprintln!(
@@ -111,7 +121,7 @@ pub fn run(args: &[String]) -> Result<i32, Box<dyn std::error::Error>> {
             } else {
                 eprintln!(
                     "Error: Unknown editor '{other}'. Set RGI_EDITOR or EDITOR to one of:\n  \
-                     emacs, idea, pycharm, vscode, cursor, helix, zed, wormhole, vim\n  \
+                     delta, emacs, idea, pycharm, vscode, cursor, helix, zed, wormhole, vim\n  \
                      or an absolute path to an executable that accepts <file> <line> arguments"
                 );
                 Ok(1)
@@ -134,5 +144,5 @@ pub fn select_editor(explicit: Option<&str>) -> String {
             return ed;
         }
     }
-    "vscode".to_string()
+    "delta".to_string()
 }

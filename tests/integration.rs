@@ -198,6 +198,32 @@ fn open_subcommand_expands_tilde_and_respects_editor_precedence() {
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("Unknown editor"), "stderr: {stderr}");
+
+    // Default editor is delta file view (`delta tui --line <line> <file>`)
+    let fake_bin = dir.path().join("delta-bin");
+    fs::create_dir(&fake_bin).unwrap();
+    let mock_delta = fake_bin.join("delta");
+    write_executable(&mock_delta, "#!/bin/bash\nprintf 'DELTA:%s\\n' \"$*\"\n");
+    let path_env = format!(
+        "{}:{}",
+        fake_bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let out = Command::new(rgi_bin())
+        .args(["_open", test_file.to_str().unwrap(), "7"])
+        .env("PATH", &path_env)
+        .env_remove("RGI_EDITOR")
+        .env_remove("EDITOR")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("DELTA:tui --line 7 "), "stdout: {stdout}");
+    assert!(stdout.contains("test.py"), "stdout: {stdout}");
 }
 
 #[test]

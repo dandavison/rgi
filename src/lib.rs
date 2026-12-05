@@ -136,7 +136,7 @@ pub fn run_with_options(
             "_preview" => return preview::run(rest, &host),
             "_switch-mode" => return switch_mode::run(rest, &host),
             "_toggle-pinned" => return toggle_pinned::run(),
-            "_open" => return open::run(rest),
+            "_open" => return open::run(rest, &host),
             "_copy" => return copy::run(rest),
             "_replace" => return replace::run_interactive(rest),
             "_rg-replace" => return replace::run_rg_replace(rest),
