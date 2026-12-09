@@ -92,13 +92,13 @@ fn preview_invokes_delta_for_code_markdown_and_raw() {
         lines
             .iter()
             .any(|l| l.contains("FEATURES=+-render-markdown")
-                && l.contains("--paging=never --width=999 --line-numbers cat -H 2")
+                && l.contains("--paging=never --width=999 --line-numbers cat --color=always -H 2")
                 && l.contains("sample.rs")),
         "missing code invocation in log:\n{log}"
     );
     assert!(
         lines.iter().any(|l| l.contains("FEATURES=+render-markdown")
-            && l.contains("--paging=never cat")
+            && l.contains("--paging=never cat --color=always")
             && l.contains("notes.md")),
         "missing rendered markdown invocation in log:\n{log}"
     );
@@ -106,7 +106,7 @@ fn preview_invokes_delta_for_code_markdown_and_raw() {
         lines
             .iter()
             .any(|l| l.contains("FEATURES=+-render-markdown")
-                && l.contains("--paging=never --width=999 --line-numbers cat -H 1")
+                && l.contains("--paging=never --width=999 --line-numbers cat --color=always -H 1")
                 && l.contains("notes.md")),
         "missing raw markdown invocation in log:\n{log}"
     );

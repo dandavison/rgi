@@ -18,8 +18,12 @@ pub fn run(args: &[String], host: &Host) -> Result<i32, Box<dyn std::error::Erro
     let mut cmd = Command::new(&host.delta_exe);
 
     if is_markdown && !preview_raw {
-        cmd.env("DELTA_FEATURES", "+render-markdown")
-            .args(["--paging=never", "cat", "--color=always", &file]);
+        cmd.env("DELTA_FEATURES", "+render-markdown").args([
+            "--paging=never",
+            "cat",
+            "--color=always",
+            &file,
+        ]);
     } else {
         cmd.env("DELTA_FEATURES", "+-render-markdown").args([
             "--paging=never",
