@@ -19,13 +19,14 @@ pub fn run(args: &[String], host: &Host) -> Result<i32, Box<dyn std::error::Erro
 
     if is_markdown && !preview_raw {
         cmd.env("DELTA_FEATURES", "+render-markdown")
-            .args(["--paging=never", "cat", &file]);
+            .args(["--paging=never", "cat", "--color=always", &file]);
     } else {
         cmd.env("DELTA_FEATURES", "+-render-markdown").args([
             "--paging=never",
             "--width=999",
             "--line-numbers",
             "cat",
+            "--color=always",
         ]);
         if !line.is_empty() {
             cmd.args(["-H", line]);
