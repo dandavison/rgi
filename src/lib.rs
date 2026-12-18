@@ -220,7 +220,8 @@ pub fn run_with_options(
             vscode_port: vscode_port.as_deref(),
             alt_editor: &alt_editor,
             host: &host,
-            light: false,
+            // delta, which renders rgi's results, sets this when it found the terminal's background.
+            light: std::env::var("DELTA_TERMINAL_COLOR_MODE").is_ok_and(|mode| mode == "light"),
         },
         &effective_options,
     )?;
@@ -495,6 +496,13 @@ pub fn build_rgi_fzf_command_with_options(
         }
         None => Vec::new(),
     };
+    // Before the user's fzf options, so that a --color in them still applies.
+    let fzf_options = params
+        .light
+        .then(|| "--color=light".to_string())
+        .into_iter()
+        .chain(extra_fzf_opts)
+        .collect();
 
     let config = Config {
         disabled: true,
@@ -508,7 +516,7 @@ pub fn build_rgi_fzf_command_with_options(
         preview_window,
         history_file: Some(params.history_file.to_string()),
         footer: initial_footer,
-        fzf_options: extra_fzf_opts,
+        fzf_options,
         ..Config::default()
     };
 
