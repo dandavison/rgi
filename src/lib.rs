@@ -94,6 +94,8 @@ pub struct FzfBuildParams<'a> {
     pub vscode_port: Option<&'a str>,
     pub alt_editor: &'a str,
     pub host: &'a Host,
+    /// Whether the terminal's background is light, so that fzf uses its light colors.
+    pub light: bool,
 }
 
 /// Whether `arg` is one of `rgi`'s hidden internal callback subcommands invoked by `fzf`.
@@ -218,6 +220,7 @@ pub fn run_with_options(
             vscode_port: vscode_port.as_deref(),
             alt_editor: &alt_editor,
             host: &host,
+            light: false,
         },
         &effective_options,
     )?;
@@ -803,6 +806,7 @@ mod tests {
             vscode_port: None,
             alt_editor: "wormhole",
             host: &host,
+            light: false,
         });
 
         assert_eq!(args[0], "fzf");
@@ -853,6 +857,7 @@ mod tests {
             vscode_port: None,
             alt_editor: "wormhole",
             host: &host,
+            light: false,
         });
 
         assert!(args.contains(&"rg -i TODO src".to_string()));
@@ -865,6 +870,39 @@ mod tests {
         assert!(start.contains("'/opt/my tools/delta' --grep-output-type classic"));
         assert!(start.contains("'/opt/my tools/delta' rg _abbrev-home"));
         assert!(start.contains("--type-add=T:*_test.go"));
+    }
+
+    #[test]
+    fn fzf_uses_its_light_colors_in_a_light_terminal_unless_fzf_opts_say_otherwise() {
+        let host = test_host();
+        let args = |light: bool| {
+            build_rgi_fzf_command_with_options(
+                &FzfBuildParams {
+                    mode: Mode::Command,
+                    pattern: "foo",
+                    paths: &[],
+                    rg_opts: "",
+                    config_args: "",
+                    type_args: "",
+                    history_file: "/tmp/hist",
+                    vscode_port: None,
+                    alt_editor: "helix",
+                    host: &host,
+                    light,
+                },
+                &Options {
+                    fzf_opts: Some("--color=hl:red".into()),
+                    ..Options::default()
+                },
+            )
+            .unwrap()
+        };
+        let light = args(true);
+        assert_eq!(
+            light[light.len() - 2..],
+            ["--color=light".to_string(), "--color=hl:red".to_string()]
+        );
+        assert!(!args(false).contains(&"--color=light".to_string()));
     }
 
     #[test]
@@ -888,6 +926,7 @@ mod tests {
                 vscode_port: None,
                 alt_editor: "helix",
                 host: &host,
+                light: false,
             },
             &options,
         )
@@ -929,6 +968,7 @@ mod tests {
             vscode_port: Some("4567"),
             alt_editor: "wormhole",
             host: &host,
+            light: false,
         });
 
         assert!(!args.contains(&"--preview".to_string()));
@@ -956,6 +996,7 @@ mod tests {
             vscode_port: None,
             alt_editor: "wormhole",
             host: &host,
+            light: false,
         });
 
         assert!(args.contains(&"TODO".to_string()));
