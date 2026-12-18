@@ -34,6 +34,9 @@ jobs:
   ci:
     needs: check-version
     uses: ./.github/workflows/test.yml
+    # GitHub's macOS runners are often unavailable, which would stop a release.
+    with:
+      skip-macos: true
 
   publish:
     needs: ci

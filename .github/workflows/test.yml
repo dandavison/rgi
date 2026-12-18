@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      skip-macos:
+        description: Leave out the macOS tests, for when GitHub has no macOS runners to give.
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -15,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ inputs.skip-macos && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
 
     steps:
       - uses: actions/checkout@v4
