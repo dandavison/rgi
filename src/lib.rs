@@ -98,6 +98,17 @@ pub struct FzfBuildParams<'a> {
     pub light: bool,
 }
 
+/// fzf passes the second colon-delimited field to preview and open. For
+/// unnumbered results such as `git grep`, this can be match text instead.
+fn result_line(args: &[String]) -> &str {
+    args.get(1)
+        .map(String::as_str)
+        .filter(|s| {
+            s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<std::num::NonZeroUsize>().is_ok()
+        })
+        .unwrap_or("")
+}
+
 /// Whether `arg` is one of `rgi`'s hidden internal callback subcommands invoked by `fzf`.
 pub fn is_internal_callback(arg: &str) -> bool {
     matches!(

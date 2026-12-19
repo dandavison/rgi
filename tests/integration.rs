@@ -113,6 +113,35 @@ fn preview_invokes_delta_for_code_markdown_and_raw() {
 }
 
 #[test]
+fn preview_and_open_ignore_match_text_in_place_of_a_line_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("sample.txt");
+    fs::write(&file, "some match\n").unwrap();
+    write_executable(
+        &dir.path().join("delta"),
+        "#!/bin/sh\nprintf '%s\\n' \"$@\"\n",
+    );
+
+    for callback in ["_preview", "_open"] {
+        let invoke = |field: &str| {
+            let out = Command::new(rgi_bin())
+                .args([callback, file.to_str().unwrap(), field])
+                .env("PATH", dir.path())
+                .env("RGI_EDITOR", "delta")
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            out.stdout
+        };
+        let without_line = invoke("");
+        assert_ne!(invoke("2"), without_line);
+        for field in ["some match", "2-3", "0"] {
+            assert_eq!(invoke(field), without_line, "{callback} {field}");
+        }
+    }
+}
+
+#[test]
 fn abbrev_home_subcommand_preserves_osc8_hyperlinks() {
     let esc = "\x1b";
     let url =
