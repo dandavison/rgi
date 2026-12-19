@@ -7,7 +7,7 @@ use crate::{expand_tilde, find_executable, is_executable, resolve_absolute_path,
 
 pub fn run(args: &[String], host: &Host) -> Result<i32, Box<dyn std::error::Error>> {
     let raw_file = args.first().map(String::as_str).unwrap_or("");
-    let line = args.get(1).map(String::as_str).unwrap_or("");
+    let line = crate::result_line(args);
     let explicit_editor = args.get(2).map(String::as_str).filter(|s| !s.is_empty());
 
     let file = resolve_absolute_path(&expand_tilde(raw_file));

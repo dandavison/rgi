@@ -7,7 +7,7 @@ use crate::{expand_tilde, Host};
 
 pub fn run(args: &[String], host: &Host) -> Result<i32, Box<dyn std::error::Error>> {
     let raw_file = args.first().map(String::as_str).unwrap_or("");
-    let line = args.get(1).map(String::as_str).unwrap_or("");
+    let line = crate::result_line(args);
 
     let file = expand_tilde(raw_file);
     let is_markdown = is_markdown_path(&file);
